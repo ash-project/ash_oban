@@ -142,7 +142,7 @@ defmodule AshOban.MixProject do
         {:postgrex, "~> 0.18"},
         # dev/test dependencies
         {:ash_postgres, "~> 2.15", only: :test},
-        {:igniter, "~> 0.8.4", only: [:dev, :test]},
+        {:igniter, "~> 0.9", only: [:dev, :test]},
         {:simple_sat, "~> 0.1", only: [:dev, :test]},
         {:ex_doc, "~> 0.37-rc", only: [:dev, :test], runtime: false},
         {:ex_check, "~> 0.12", only: [:dev, :test]},
