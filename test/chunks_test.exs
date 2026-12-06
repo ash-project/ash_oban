@@ -124,6 +124,18 @@ if Code.ensure_loaded?(Oban.Pro.Workers.Chunk) do
       assert updated.processed == false
     end
 
+    test "a destroy on_error runs for an update trigger's final-attempt failures" do
+      record =
+        TriggeredChunks
+        |> Ash.Changeset.for_create(:create, %{})
+        |> Ash.create!()
+
+      AshOban.Test.schedule_and_run_triggers({TriggeredChunks, :process_with_destroy_on_error})
+
+      assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Query.NotFound{}]}} =
+               Ash.get(TriggeredChunks, record.id)
+    end
+
     test "chunk trigger metadata is correct" do
       trigger = AshOban.Info.oban_trigger(TriggeredChunks, :process)
       assert trigger.chunks != nil

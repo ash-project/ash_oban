@@ -133,6 +133,22 @@ if Code.ensure_loaded?(Oban.Pro.Workers.Chunk) do
           end
         end
 
+        trigger :process_with_destroy_on_error do
+          action :process_failure
+          on_error :destroy_errored
+          where expr(processed != true and errored != true)
+          max_attempts 1
+          worker_read_action :read
+          worker_module_name AshOban.Test.TriggeredChunks.AshOban.Worker.ProcessWithDestroyOnError
+
+          scheduler_module_name AshOban.Test.TriggeredChunks.AshOban.Scheduler.ProcessWithDestroyOnError
+
+          chunks do
+            size(10)
+            timeout 100
+          end
+        end
+
         trigger :process_rechecking_where do
           action :process_with_hook
           where expr(processed != true and errored != true)
@@ -187,6 +203,10 @@ if Code.ensure_loaded?(Oban.Pro.Workers.Chunk) do
       update :mark_errored do
         require_atomic? false
         change set_attribute(:errored, true)
+      end
+
+      destroy :destroy_errored do
+        require_atomic? false
       end
     end
 

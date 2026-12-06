@@ -217,6 +217,7 @@ defmodule AshOban.Signals do
 
   @doc false
   # The chunk worker that the `AshOban` extension defines for a listener with `chunks`.
+  # sobelow_skip ["DOS.ModuleConcat"]
   def chunk_worker(resource, listener_name) do
     Module.concat([resource, AshOban.SignalWorker, Macro.camelize(to_string(listener_name))])
   end

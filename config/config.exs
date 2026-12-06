@@ -56,6 +56,7 @@ if Mix.env() == :test do
       triggered_chunks_process: 10,
       triggered_chunks_process_snoozing: 10,
       triggered_chunks_process_with_on_error: 10,
+      triggered_chunks_process_with_destroy_on_error: 10,
       signal_chunks: 10
     ]
 
