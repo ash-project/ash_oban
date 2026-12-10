@@ -83,6 +83,21 @@ Like triggers, signal jobs store the actor with an actor persister, configured w
 listener runs without an actor. See
 [Persisting the actor along with a job](/documentation/tutorials/getting-started-with-ash-oban.md#persisting-the-actor-along-with-a-job).
 
+To run a listener as a fixed actor, such as a system actor, give it a `default_actor`. It is used
+when the job has no stored actor, so with `actor_persister: :none` the listener always runs as
+it:
+
+```elixir
+on :order_placed, :send_receipt,
+  delivery:
+    {AshOban.Signals,
+     queue: :mailers, actor_persister: :none, default_actor: %MyApp.SystemActor{id: "oban"}}
+```
+
+An actor stored by the persister wins over the `default_actor`. If the persister returns an
+error, the job fails; it does not fall back to the default. The default is read when the job
+runs, not stored in it, so changing it applies to jobs that are already queued.
+
 ## Uniqueness
 
 By default, a listener's jobs are unique by `signal_id`. Emitting a signal again with the same

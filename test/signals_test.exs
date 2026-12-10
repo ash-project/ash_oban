@@ -97,6 +97,88 @@ defmodule AshOban.SignalsTest do
     end
   end
 
+  describe "default_actor" do
+    defp run_listener(order_id, listener) do
+      job = Enum.find(jobs(), &(&1.args["listener"] == listener and order_id_of(&1) == order_id))
+      AshOban.Signals.Worker.perform(job)
+    end
+
+    defp order_id_of(job), do: job.args["payload"]["order_id"]
+
+    defp actor_ids(order_id), do: order_id |> receipts() |> Enum.map(& &1.actor_id)
+
+    test "runs as the default actor when no actor is stored" do
+      # the emitting actor is not stored, because the listener's persister is `:none`
+      order =
+        Ash.create!(Order, %{}, action: :place_audited, actor: %FakeActor{id: "zach"})
+
+      assert :ok = run_listener(order.id, "record_as_default")
+      assert actor_ids(order.id) == ["system"]
+    end
+
+    test "runs without an actor when there is no default and no stored actor" do
+      order =
+        Ash.create!(Order, %{}, action: :place_audited, actor: %FakeActor{id: "zach"})
+
+      assert :ok = run_listener(order.id, "record_without_default")
+      assert actor_ids(order.id) == [nil]
+    end
+
+    test "a stored actor wins over default_actor" do
+      order =
+        Ash.create!(Order, %{}, action: :place_audited, actor: %FakeActor{id: "zach"})
+
+      assert :ok = run_listener(order.id, "record_stored_or_default")
+      assert actor_ids(order.id) == ["zach"]
+    end
+
+    test "default_actor is used when the persister stored no actor" do
+      order = Ash.create!(Order, %{}, action: :place_audited)
+
+      assert :ok = run_listener(order.id, "record_stored_or_default")
+      assert actor_ids(order.id) == ["system"]
+    end
+
+    test "a persister lookup that errors fails the job and is not replaced by default_actor" do
+      order =
+        Ash.create!(Order, %{}, action: :place_audit_failed, actor: %FakeActor{id: "zach"})
+
+      assert {:error, _} = run_listener(order.id, "record_failing_lookup")
+      assert receipts(order.id) == []
+
+      assert %{failure: 1, success: 0} = Oban.drain_queue(queue: :signals)
+      assert receipts(order.id) == []
+    end
+
+    test "a chunk of jobs runs as the default actor" do
+      orders =
+        Enum.map(1..2, fn _ -> Ash.create!(Order, %{}, action: :place_audited) end)
+
+      chunk =
+        Enum.map(orders, fn order ->
+          Enum.find(
+            jobs(),
+            &(&1.args["listener"] == "record_as_default" and order_id_of(&1) == order.id)
+          )
+        end)
+
+      assert :ok = AshOban.Signals.Worker.process_chunk(chunk)
+
+      for order <- orders, do: assert(actor_ids(order.id) == ["system"])
+    end
+
+    test "is accepted as a delivery option" do
+      actor = %FakeActor{id: "system"}
+
+      assert AshOban.Signals.options!(actor_persister: :none, default_actor: actor)[
+               :default_actor
+             ] ==
+               actor
+
+      assert AshOban.Signals.options!([])[:default_actor] == nil
+    end
+  end
+
   test "listeners run with the signal path of the signal" do
     Ash.create!(Order, %{}, action: :place)
 
