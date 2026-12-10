@@ -25,7 +25,7 @@ SPDX-License-Identifier: MIT
 - **A discarded job is not re-driven.** Work that must eventually run, such as state that has to
   converge, keeps an AshOban trigger. The signal only makes it prompt.
 - **Deduplicate per change.** Jobs are unique by `signal_id`, which only stops the same signal being
-  emitted twice. To allow one job per change, use `unique: [keys: [:some_signal_field]]`.
+  emitted twice. To keep one job per change, use `unique: [keys: [:some_signal_field]]`.
 - **Never run a listener across tenants.** For a multitenant resource with `global? true`, a job
   with no tenant would read every tenant. Cancel it in the listener, for example with
   `AshOban.Errors.CancelJob`, instead of running it.
