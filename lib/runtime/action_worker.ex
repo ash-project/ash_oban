@@ -26,7 +26,7 @@ defmodule AshOban.Runtime.ActionWorker do
         args
         |> Map.put("tenant", tenant)
         |> worker.new()
-        |> Oban.insert!()
+        |> then(&Oban.insert!(scheduled_action.oban, &1))
       end)
     else
       tenant =

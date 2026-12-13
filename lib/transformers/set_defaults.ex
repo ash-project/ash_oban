@@ -112,6 +112,7 @@ defmodule AshOban.Transformers.SetDefaults do
         scheduled_action
         | action: action_name,
           queue: queue,
+          oban: resolve_oban(scheduled_action, dsl),
           shared_context: resolve_shared_context(scheduled_action, dsl, module)
       })
     end)
@@ -175,6 +176,7 @@ defmodule AshOban.Transformers.SetDefaults do
         trigger
         | read_action: read_action.name,
           queue: queue,
+          oban: resolve_oban(trigger, dsl),
           scheduler_queue: trigger.scheduler_queue || queue,
           action: trigger.action || trigger.name,
           shared_context: resolve_shared_context(trigger, dsl, module),
@@ -183,6 +185,10 @@ defmodule AshOban.Transformers.SetDefaults do
               false
       })
     end)
+  end
+
+  defp resolve_oban(entity, dsl) do
+    entity.oban || Transformer.get_option(dsl, [:oban], :oban, Oban)
   end
 
   defp resolve_shared_context(entity, dsl, module) do
