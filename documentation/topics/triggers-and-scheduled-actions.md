@@ -287,3 +287,30 @@ schedule :import_from_github, "0 */6 * * *" do
   worker_module_name AshOban.Test.Triggered.AshOban.ActionWorker.SayHello
 end
 ```
+
+### Multiple Oban Instances
+
+By default, triggers and scheduled actions insert jobs into `Oban`. To use another Oban instance,
+set the `oban` option in the `oban` section. A trigger or a scheduled action can override it:
+
+```elixir
+oban do
+  oban MyApp.BackgroundOban
+
+  triggers do
+    trigger :process do
+      action :process
+    end
+
+    trigger :urgent do
+      action :urgent
+      oban Oban
+    end
+  end
+end
+```
+
+Call `AshOban.config/3` once for each instance, with the config of that instance. The `:name` in
+that config must match the `oban` option. A config without `:name` is for `Oban`.
+`AshOban.config/3` then validates queues and adds cron entries only for the triggers and
+scheduled actions of that instance.

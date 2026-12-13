@@ -113,12 +113,11 @@ defmodule AshOban.Runtime.Scheduler do
   defp insert(stream, trigger, config) do
     count =
       if config.pro? do
-        stream
-        |> Oban.insert_all()
+        Oban.insert_all(trigger.oban, stream)
         |> Enum.count()
       else
         stream
-        |> Stream.each(&Oban.insert!/1)
+        |> Stream.each(&Oban.insert!(trigger.oban, &1))
         |> Enum.count()
       end
 

@@ -29,6 +29,7 @@ defmodule AshOban do
             action: atom,
             read_action: atom,
             queue: atom,
+            oban: Oban.name(),
             scheduler_cron: String.t(),
             scheduler_queue: atom,
             lock_for_update?: boolean(),
@@ -77,6 +78,7 @@ defmodule AshOban do
       :worker_read_action,
       :lock_for_update?,
       :queue,
+      :oban,
       :debug?,
       :worker_module_name,
       :scheduler_module_name,
@@ -185,7 +187,7 @@ defmodule AshOban do
     name: :trigger,
     target: Trigger,
     args: [:name],
-    no_depend_modules: [:actor_persister, :worker_module_name, :scheduler_module_name],
+    no_depend_modules: [:actor_persister, :worker_module_name, :scheduler_module_name, :oban],
     identifier: :name,
     imports: [Ash.Expr],
     transform: {Trigger, :transform, []},
@@ -296,6 +298,11 @@ defmodule AshOban do
         type: :atom,
         doc:
           "The queue to place the job in. Defaults to the resources short name plus the name of the trigger."
+      ],
+      oban: [
+        type: :any,
+        doc:
+          "The name of the Oban instance to insert jobs into. Defaults to the `oban` option in the `oban` section, or `Oban`."
       ],
       record_limit: [
         type: :pos_integer,
@@ -515,6 +522,7 @@ defmodule AshOban do
             worker_module_name: module() | nil,
             max_attempts: non_neg_integer(),
             queue: atom,
+            oban: Oban.name(),
             debug?: boolean,
             actor_persister: module() | :none | nil,
             default_actor: any(),
@@ -539,6 +547,7 @@ defmodule AshOban do
       :list_tenants,
       :max_attempts,
       :queue,
+      :oban,
       :worker,
       :debug?,
       :state,
@@ -555,7 +564,7 @@ defmodule AshOban do
     name: :schedule,
     target: Schedule,
     args: [:name, :cron],
-    no_depend_modules: [:actor_persister, :worker_module_name],
+    no_depend_modules: [:actor_persister, :worker_module_name, :oban],
     identifier: :name,
     schema: [
       name: [
@@ -609,6 +618,11 @@ defmodule AshOban do
         type: :atom,
         doc:
           "The queue to place the job in. Defaults to the resources short name plus the name of the scheduled action (not the action name)."
+      ],
+      oban: [
+        type: :any,
+        doc:
+          "The name of the Oban instance to insert jobs into. Defaults to the `oban` option in the `oban` section, or `Oban`."
       ],
       state: [
         type: {:one_of, [:active, :paused, :deleted]},
@@ -705,7 +719,7 @@ defmodule AshOban do
 
   @oban %Spark.Dsl.Section{
     name: :oban,
-    no_depend_modules: [:domain],
+    no_depend_modules: [:domain, :oban],
     examples: [
       """
       oban do
@@ -724,6 +738,12 @@ defmodule AshOban do
         type: {:behaviour, Ash.Domain},
         doc:
           "The Domain to use when calling actions on this resource. Defaults to the resource's domain."
+      ],
+      oban: [
+        type: :any,
+        default: Oban,
+        doc:
+          "The name of the Oban instance to insert jobs into for triggers and scheduled actions on this resource. Can be overridden per trigger or scheduled action."
       ],
       list_tenants: [
         type:
@@ -913,13 +933,13 @@ defmodule AshOban do
         }
         |> store_actor(opts[:actor], schedule.actor_persister)
         |> worker.new()
-        |> Oban.insert!()
+        |> then(&Oban.insert!(schedule.oban, &1))
 
       %AshOban.Trigger{scheduler: scheduler} = trigger ->
         %{}
         |> store_actor(opts[:actor], trigger.actor_persister)
         |> scheduler.new()
-        |> Oban.insert!()
+        |> then(&Oban.insert!(trigger.oban, &1))
 
       _ ->
         raise ArgumentError, "Invalid trigger or scheduled action: #{inspect(trigger)}"
@@ -1000,10 +1020,9 @@ defmodule AshOban do
   Options are passed through to `build_trigger/3` check its documentation
   for the possible values
   """
-  def run_trigger(record, trigger, opts \\ []) do
-    record
-    |> build_trigger(trigger, opts)
-    |> Oban.insert!()
+  def run_trigger(%resource{} = record, trigger, opts \\ []) do
+    trigger = resolve_trigger(resource, trigger)
+    Oban.insert!(trigger.oban, build_trigger(record, trigger, opts))
   end
 
   @doc """
@@ -1015,18 +1034,26 @@ defmodule AshOban do
   for the possible values
   """
   def run_triggers(records, trigger, opts \\ []) do
-    jobs =
-      records
-      |> Enum.map(&build_trigger(&1, trigger, opts))
+    case Enum.to_list(records) do
+      [] ->
+        []
 
-    if AshOban.Info.pro?() do
-      jobs
-      |> Oban.insert_all()
-    else
-      jobs
-      |> Enum.map(&Oban.insert!/1)
+      [%resource{} | _] = records ->
+        trigger = resolve_trigger(resource, trigger)
+        jobs = Enum.map(records, &build_trigger(&1, trigger, opts))
+
+        if AshOban.Info.pro?() do
+          Oban.insert_all(trigger.oban, jobs)
+        else
+          Enum.map(jobs, &Oban.insert!(trigger.oban, &1))
+        end
     end
   end
+
+  defp resolve_trigger(_resource, %AshOban.Trigger{} = trigger), do: trigger
+
+  defp resolve_trigger(resource, name) when is_atom(name),
+    do: AshOban.Info.oban_trigger(resource, name)
 
   @doc """
   Builds a specific trigger for the record provided, but does not insert it into the database.
@@ -1065,14 +1092,7 @@ defmodule AshOban do
         :tracer
       ])
 
-    trigger =
-      case trigger do
-        %AshOban.Trigger{} ->
-          trigger
-
-        name when is_atom(name) ->
-          AshOban.Info.oban_trigger(resource, name)
-      end
+    trigger = resolve_trigger(resource, trigger)
 
     primary_key = Ash.Resource.Info.primary_key(resource)
 
@@ -1236,6 +1256,8 @@ defmodule AshOban do
       |> Enum.flat_map(&Ash.Domain.Info.resources/1)
       |> Enum.uniq()
 
+    oban = Keyword.get(base, :name, Oban)
+
     if opts[:require?] do
       require_signal_queues!(resources, base, dynamic_queues)
     end
@@ -1245,6 +1267,7 @@ defmodule AshOban do
       |> Enum.flat_map(fn resource ->
         resource
         |> AshOban.Info.oban_triggers_and_scheduled_actions()
+        |> Enum.filter(&(&1.oban == oban))
         |> tap(fn triggers ->
           if opts[:require?] do
             Enum.each(triggers, &require_queues!(resource, base, dynamic_queues, &1))
@@ -1634,6 +1657,7 @@ defmodule AshOban do
         [queue: queue]
         |> Keyword.merge(
           Keyword.take(opts, [
+            :oban,
             :queue,
             :with_limit,
             :with_recursion,

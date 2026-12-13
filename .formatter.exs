@@ -20,6 +20,7 @@ spark_locals_without_parens = [
   log_final_error?: 1,
   max_attempts: 1,
   max_scheduler_attempts: 1,
+  oban: 1,
   on_error: 1,
   on_error_fails_job?: 1,
   priority: 1,
