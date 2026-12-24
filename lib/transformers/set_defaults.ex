@@ -139,7 +139,18 @@ defmodule AshOban.Transformers.SetDefaults do
                 """
 
           read_action ->
-            Ash.Resource.Info.action(dsl, read_action)
+            Ash.Resource.Info.action(dsl, read_action) ||
+              raise Spark.Error.DslError,
+                path: [
+                  :oban,
+                  :triggers,
+                  trigger.name,
+                  :read_action
+                ],
+                module: module,
+                message: """
+                No such read action #{inspect(read_action)} on #{inspect(module)}.
+                """
         end
 
       action_name = trigger.action || trigger.name
