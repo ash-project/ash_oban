@@ -44,6 +44,14 @@ defmodule AshOban.Test.Signals do
       argument :order_id, :uuid, allow_nil?: false
     end
 
+    signal :order_audited do
+      argument :order_id, :uuid, allow_nil?: false
+    end
+
+    signal :order_audit_failed do
+      argument :order_id, :uuid, allow_nil?: false
+    end
+
     # Only listened to by resources compiled in verification tests.
     signal :verified do
       argument :order_id, :uuid, allow_nil?: false
@@ -106,6 +114,14 @@ defmodule AshOban.Test.Order do
     create :place_routed do
       emit AshOban.Test.Signals, :order_routed, fields: [order_id: :id]
     end
+
+    create :place_audited do
+      emit AshOban.Test.Signals, :order_audited, fields: [order_id: :id]
+    end
+
+    create :place_audit_failed do
+      emit AshOban.Test.Signals, :order_audit_failed, fields: [order_id: :id]
+    end
   end
 end
 
@@ -136,6 +152,35 @@ defmodule AshOban.Test.SignalReceipt do
 
       on :order_routed, :notify_routed,
         delivery: {AshOban.Signals, queue: :signals, oban: AshOban.Test.OtherOban}
+
+      # Without a persister, the actor is never stored, so only `default_actor` can supply one.
+      on :order_audited, :record_as_default,
+        action: :record,
+        delivery:
+          {AshOban.Signals,
+           queue: :signals,
+           actor_persister: :none,
+           default_actor: %AshOban.Test.ActorPersister.FakeActor{id: "system"}}
+
+      on :order_audited, :record_without_default,
+        action: :record,
+        delivery: {AshOban.Signals, queue: :signals, actor_persister: :none}
+
+      on :order_audited, :record_stored_or_default,
+        action: :record,
+        delivery:
+          {AshOban.Signals,
+           queue: :signals,
+           actor_persister: AshOban.Test.ActorPersister,
+           default_actor: %AshOban.Test.ActorPersister.FakeActor{id: "system"}}
+
+      on :order_audit_failed, :record_failing_lookup,
+        action: :record,
+        delivery:
+          {AshOban.Signals,
+           queue: :signals,
+           actor_persister: AshOban.Test.FailingActorPersister,
+           default_actor: %AshOban.Test.ActorPersister.FakeActor{id: "system"}}
     end
   end
 
