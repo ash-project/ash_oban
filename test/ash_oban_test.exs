@@ -734,14 +734,10 @@ defmodule AshObanTest do
     end
   end
 
-  defp ash_oban_pro(%{pro?: true} = _context) do
-    Application.put_env(:ash_oban, :pro?, true)
-    on_exit(fn -> Application.put_env(:ash_oban, :pro?, false) end)
-    :ok
-  end
-
-  defp ash_oban_pro(_context) do
-    Application.put_env(:ash_oban, :pro?, false)
+  defp ash_oban_pro(context) do
+    previous = Application.get_env(:ash_oban, :pro?)
+    Application.put_env(:ash_oban, :pro?, context[:pro?] == true)
+    on_exit(fn -> Application.put_env(:ash_oban, :pro?, previous) end)
     :ok
   end
 end

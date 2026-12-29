@@ -24,7 +24,7 @@ if AshOban.Info.pro?() and Code.ensure_loaded?(Oban.Pro.Workers.Chunk) do
     test "each signal gets its own job, and a chunk runs the listener with all of them" do
       Ash.bulk_create!([%{}, %{}, %{}], Order, :place_chunked)
 
-      worker = AshOban.Signals.chunk_worker(ChunkedSignalReceipt, :notify_chunk)
+      worker = AshOban.Signals.pro_worker(ChunkedSignalReceipt, :notify_chunk)
       assert [_, _, _] = all_enqueued(worker: worker, queue: :signal_chunks)
 
       # Draining one job at a time leaves the rest available for each chunk to gather.
@@ -39,7 +39,7 @@ if AshOban.Info.pro?() and Code.ensure_loaded?(Oban.Pro.Workers.Chunk) do
     test "a chunked create listener creates the records of a chunk with one bulk create" do
       orders = Ash.bulk_create!([%{}, %{}, %{}], Order, :place_chunked, return_records?: true)
 
-      worker = AshOban.Signals.chunk_worker(ChunkedSignalReceipt, :record_chunk)
+      worker = AshOban.Signals.pro_worker(ChunkedSignalReceipt, :record_chunk)
       assert [_, _, _] = all_enqueued(worker: worker, queue: :signal_chunks)
 
       assert %{failure: 0, discard: 0} =

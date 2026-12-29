@@ -228,6 +228,30 @@ defmodule AshOban.Test.SignalsDomain do
 end
 
 if AshOban.Info.pro?() and Code.ensure_loaded?(Oban.Pro.Workers.Chunk) do
+  defmodule AshOban.Test.ProSignalReceipt do
+    @moduledoc false
+    use Ash.Resource,
+      domain: AshOban.Test.Domain,
+      extensions: [AshOban]
+
+    signals_in do
+      from AshOban.Test.Signals do
+        on :orders_chunked, :notify_each, delivery: {AshOban.Signals, queue: :pro_signals}
+      end
+    end
+
+    actions do
+      action :notify_each do
+        argument :signal, AshOban.Test.Signals.OrdersChunked, allow_nil?: false
+
+        run fn input, _context ->
+          send(self(), {:notified_each, input.arguments.signal})
+          :ok
+        end
+      end
+    end
+  end
+
   defmodule AshOban.Test.ChunkedSignalReceipt.ReportBatch do
     @moduledoc false
     use Ash.Resource.Change

@@ -123,6 +123,13 @@ defmodule AshOban.Signals do
   transaction, so they are only committed with the action's changes, and the listener runs after
   they are committed.
 
+  With Oban Pro (`config :ash_oban, pro?: true`), a listener on a resource that uses the
+  `AshOban` extension gets its own `Oban.Pro.Worker`, defined in the resource, so Pro's global
+  hooks and features apply to its jobs as they do to trigger jobs. Other listeners use
+  `AshOban.Signals.Worker`. Turning on Pro, or adding the extension, changes the worker new jobs
+  are inserted with; jobs already inserted still run, but during a rolling deploy a job inserted
+  by a new node may fail on an old one and run when it is retried.
+
   See the [Signals guide](signals.html) for more.
 
   ### Changing signals
@@ -216,10 +223,18 @@ defmodule AshOban.Signals do
   end
 
   @doc false
-  # The chunk worker that the `AshOban` extension defines for a listener with `chunks`.
+  # The Pro worker that the `AshOban` extension defines for a listener with Oban Pro: a chunk
+  # worker for a listener with `chunks`, otherwise an `Oban.Pro.Worker`.
   # sobelow_skip ["DOS.ModuleConcat"]
-  def chunk_worker(resource, listener_name) do
+  def pro_worker(resource, listener_name) do
     Module.concat([resource, AshOban.SignalWorker, Macro.camelize(to_string(listener_name))])
+  end
+
+  # The transformer only defines a Pro worker when the resource was compiled with Oban Pro and
+  # the `AshOban` extension.
+  defp worker(listener) do
+    pro_worker = pro_worker(listener.resource, listener.name)
+    if Code.ensure_loaded?(pro_worker), do: pro_worker, else: AshOban.Signals.Worker
   end
 
   # `false`, or the keys, period and states that make a job unique.
@@ -233,11 +248,6 @@ defmodule AshOban.Signals do
   defp job(listener, stored, opts, context) do
     unique = unique(opts)
 
-    worker =
-      if opts[:chunks],
-        do: chunk_worker(listener.resource, listener.name),
-        else: AshOban.Signals.Worker
-
     %{
       "signal_module" => Atom.to_string(listener.signal_module),
       "signal" => Atom.to_string(listener.signal),
@@ -250,7 +260,7 @@ defmodule AshOban.Signals do
     }
     |> AshOban.store_actor(context.actor, opts[:actor_persister])
     |> put_unique(stored, unique)
-    |> worker.new(
+    |> worker(listener).new(
       queue: opts[:queue],
       priority: opts[:priority],
       max_attempts: opts[:max_attempts],
