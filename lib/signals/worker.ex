@@ -46,7 +46,7 @@ defmodule AshOban.Signals.Worker do
          # jobs inserted before signal paths were stored don't have one
          signal_path = Ash.Signals.load_signal_path(args["signal_path"] || []),
          {:ok, actor} <-
-           AshOban.lookup_actor(args["actor"], opts[:actor_persister], nil, %{
+           AshOban.lookup_actor(args["actor"], opts[:actor_persister], opts[:default_actor], %{
              tenant: args["tenant"],
              job: lookup_job
            }) do

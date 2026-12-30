@@ -94,6 +94,16 @@ defmodule AshOban.Signals do
       `config :ash_oban, :actor_persister`. Without one, the listener runs without an actor.
       """
     ],
+    default_actor: [
+      type: :any,
+      doc: """
+      The actor the listener runs as when the job has no stored actor, for example with
+      `actor_persister: :none`. An actor stored by the persister wins over it, and a persister
+      that returns an error still fails the job. It is read when the job runs and is not stored in
+      the job, so changing it applies to jobs that are already queued. Without one, the listener
+      runs without an actor.
+      """
+    ],
     shared_context: [
       type: {:or, [{:literal, :all}, {:list, {:in, [:ash_oban?, :job]}}]},
       doc:
